@@ -32,14 +32,42 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p __/auth __/firebase
+          # מוריד קובץ. required=1: כישלון עוצר הכול. אחרת רק אזהרה (קבצים שלא קיימים בכל פרויקט)
+          fetch() {
+            local url="$BASE/$1" out="$2" required="$3" code
+            code=$(curl -sSL --retry 3 -o "$out.tmp" -w '%{http_code}' "$url" || echo 000)
+            echo "$code $url"
+            if [ "$code" = 200 ]; then
+              mv "$out.tmp" "$out"
+            else
+              rm -f "$out.tmp"
+              if [ "$required" = 1 ]; then echo "::error::$url returned $code"; return 1; fi
+              echo "::warning::$url returned $code, skipped"
+            fi
+          }
           # דפי HTML נשמרים עם .html, ו-GitHub Pages מגיש אותם גם בלי הסיומת (/__/auth/handler)
-          for f in handler iframe links; do
-            curl -fsSL --retry 3 "$BASE/__/auth/$f" -o "__/auth/$f.html"
-          done
-          for f in handler.js experiments.js iframe.js links.js; do
-            curl -fsSL --retry 3 "$BASE/__/auth/$f" -o "__/auth/$f"
-          done
-          curl -fsSL --retry 3 "$BASE/__/firebase/init.json" -o __/firebase/init.json
+          fetch __/auth/handler __/auth/handler.html 1
+          fetch __/auth/handler.js __/auth/handler.js 1
+          fetch __/auth/experiments.js __/auth/experiments.js 1
+          fetch __/auth/iframe __/auth/iframe.html 1
+          fetch __/auth/iframe.js __/auth/iframe.js 1
+          fetch __/auth/links __/auth/links.html 0
+          fetch __/auth/links.js __/auth/links.js 0
+          fetch __/firebase/init.json __/firebase/init.json 0
+          # בלי Firebase Hosting בפרויקט אין init.json בשרת. הוא רק ה-config הציבורי של האפליקציה,
+          # ולכן כותבים אותו בעצמנו (אותם ערכים כמו ב-src/firebase/config.ts של weekly-meal-planner)
+          if [ ! -f __/firebase/init.json ]; then
+            cat > __/firebase/init.json <<'JSON'
+          {
+            "apiKey": "AIzaSyBFNBGDSJanqUJyWG47ZQ52CrAOZPUV05s",
+            "appId": "1:966950198503:web:a7bbaa7b5adc2394881642",
+            "authDomain": "weekly-meal-planner-27213.firebaseapp.com",
+            "messagingSenderId": "966950198503",
+            "projectId": "weekly-meal-planner-27213",
+            "storageBucket": "weekly-meal-planner-27213.firebasestorage.app"
+          }
+          JSON
+          fi
           # בדיקת שפיות: לא לפרסם דף שגיאה במקום הקבצים
           grep -q '<script' __/auth/handler.html
           python3 -c 'import json; json.load(open("__/firebase/init.json"))'
