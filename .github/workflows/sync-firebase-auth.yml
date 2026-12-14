@@ -1,0 +1,59 @@
+# מעתיק לכאן את קבצי העזר של ההתחברות של Firebase, כך שההתחברות של
+# weekly-meal-planner עוברת דרך nosmoke.github.io (authDomain) ולא דרך firebaseapp.com.
+# בלי זה, כניסה בהעברת עמוד (signInWithRedirect) לא עובדת באייפון, כי Safari
+# מפריד את האחסון בין אתרים. Firebase ממליץ לסנכרן את הקבצים מדי פעם:
+# https://firebase.google.com/docs/auth/web/redirect-best-practices (Option 4)
+name: Sync Firebase auth helpers
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # פעם בשבוע, ביום שני
+  push:
+    branches: [main]
+    paths: [.github/workflows/sync-firebase-auth.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-firebase-auth
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      BASE: https://weekly-meal-planner-27213.firebaseapp.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the helper files
+        run: |
+          set -euo pipefail
+          mkdir -p __/auth __/firebase
+          # דפי HTML נשמרים עם .html, ו-GitHub Pages מגיש אותם גם בלי הסיומת (/__/auth/handler)
+          for f in handler iframe links; do
+            curl -fsSL --retry 3 "$BASE/__/auth/$f" -o "__/auth/$f.html"
+          done
+          for f in handler.js experiments.js iframe.js links.js; do
+            curl -fsSL --retry 3 "$BASE/__/auth/$f" -o "__/auth/$f"
+          done
+          curl -fsSL --retry 3 "$BASE/__/firebase/init.json" -o __/firebase/init.json
+          # בדיקת שפיות: לא לפרסם דף שגיאה במקום הקבצים
+          grep -q '<script' __/auth/handler.html
+          python3 -c 'import json; json.load(open("__/firebase/init.json"))'
+          ls -la __/auth __/firebase
+
+      - name: Commit if changed
+        run: |
+          set -euo pipefail
+          git add __
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Sync Firebase auth helper files'
+          git push
