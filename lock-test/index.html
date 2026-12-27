@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#1f3bd1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Lock test">
+<title>Locked iPhone test</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1020);--ink:light-dark(#10142e,#eef0ff);--soft:light-dark(#545a7c,#a9b0d6);--line:light-dark(#d9dcec,#2b3156)}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+.wrap{max-width:640px;margin:auto;padding:0 16px}header{background:#1f3bd1;color:#fff;padding:calc(20px + env(safe-area-inset-top)) 0 20px}
+h1{font-size:28px;line-height:1.1;margin:0}h2{font-size:20px;margin:0 0 6px}p{margin:0 0 10px}ol{padding-left:22px;margin:16px 0}
+section{border-top:1px solid var(--line);padding:18px 0}.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:12px;border:1px solid var(--line);background:none;color:inherit}
+.main,[aria-pressed=true]{background:#1f3bd1;color:#fff;border-color:#1f3bd1}.now{color:var(--soft);min-height:1.5em}
+.warn{background:#e4fb52;color:#10142e;border-radius:12px;padding:12px 14px;margin:16px 0}
+textarea{width:100%;height:170px;font:13px/1.45 ui-monospace,monospace;border:1px solid var(--line);border-radius:12px;padding:12px;background:none;color:inherit}
+:focus-visible{outline:3px solid #7f95ff;outline-offset:2px}footer{height:60px}
+</style></head><body>
+<header><div class="wrap"><h1>Does music keep going when the iPhone is locked?</h1></div></header>
+<div class="wrap">
+<p class="warn" id="home">First tap Share, then “Add to Home Screen”, and open the test from its new icon. The result can differ inside Safari.</p>
+<ol><li>Tap Start on test 1 and lock the phone right away.</li><li>Listen for two minutes. A voice says the number of each song, from one to six.</li><li>Unlock, and choose what you heard. If test 1 played all six, you can skip the others.</li></ol>
+<div id="tests"></div>
+<section><h2>Results</h2><p>Copy this and paste it into the project thread.</p><textarea id="out" readonly aria-label="Results"></textarea><div class="row" style="margin-top:8px"><button class="main" id="copy">Copy results</button></div></section>
+</div><footer></footer>
+<script>{
+const $=i=>document.getElementById(i),N=6,home=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+$('home').hidden=home;
+const T=[['loop','Test 1: quick switch','The player swaps to the next song without ever letting the sound end.'],['join','Test 2: joined songs','Each next song is added to one continuous stream.'],['hls','Test 3: one long broadcast','All the songs arrive as one stream made in advance.']];
+const HEARD=['All six songs','It stopped early','It went silent, then came back'];
+const R=JSON.parse(localStorage.lockTest||'{}');let cur=null;
+const MS=self.ManagedMediaSource||self.MediaSource,AAC='audio/mp4; codecs="mp4a.40.2"',FLAC='audio/mp4; codecs="flac"';
+const save=()=>{localStorage.lockTest=JSON.stringify(R);out()};
+const sup=t=>{try{return !!MS?.isTypeSupported(t)}catch{return false}};
+function out(){const a=new Audio(),v=(navigator.userAgent.match(/(?:OS|Version\/)[ ]?[\d_.]+/g)||[]).join(' ');
+ $('out').value=['Locked iPhone test',`Opened from: ${home?'Home Screen icon':'browser'}`,`Device: ${v||navigator.userAgent}`,
+ `Plays: ${[['mp3','audio/mpeg'],['aac',AAC],['flac','audio/flac'],['alac','audio/mp4; codecs="alac"'],['wav','audio/wav'],['opus','audio/ogg; codecs="opus"']].map(([n,t])=>n+' '+(a.canPlayType(t)||'no')).join(', ')}`,
+ `Joined: ${self.ManagedMediaSource?'managed':self.MediaSource?'standard':'none'}, aac ${sup(AAC)}, flac ${sup(FLAC)}`,
+ ...T.flatMap(([k,n])=>R[k]?['',n+(R[k].heard?' = '+R[k].heard:' (no answer yet)'),...R[k].log]:[])].join('\n')}
+function log(s){const r=R[cur.k];r.log.push(`${((Date.now()-cur.t0)/1000).toFixed(1)}s ${document.hidden?'[locked] ':''}${s}`);if(r.log.length>80)r.log.splice(40,1);save()}
+function show(n){cur.n=n;$('now-'+cur.k).textContent=`Song ${n} of ${N}`;log('song '+n);meta()}
+function meta(){const m=navigator.mediaSession;if(!m||!cur)return;try{m.metadata=new MediaMetadata({title:`Song ${cur.n} of ${N}`,artist:'Locked iPhone test',artwork:[{src:'icon.png',sizes:'180x180',type:'image/png'}]});
+ for(const h of['seekbackward','seekforward'])m.setActionHandler(h,null);const c=cur;
+ m.setActionHandler('play',()=>c.a.play());m.setActionHandler('pause',()=>c.a.pause());
+ m.setActionHandler('nexttrack',()=>{log('next pressed');c.next?.()});m.setActionHandler('previoustrack',()=>log('previous pressed'))}catch(e){log('media keys: '+e.message)}}
+function stop(){if(!cur)return;const c=cur;cur=null;c.done=true;c.a.loop=false;c.a.pause();c.a.removeAttribute('src');c.a.load();$('go-'+c.k).textContent='Start again';$('now-'+c.k).textContent=''}
+function finish(){log('finished');stop()}
+function start(k){stop();const a=new Audio();a.preload='auto';cur={k,a,t0:Date.now(),n:0};R[k]={log:[]};
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+ $('go-'+k).textContent='Stop';const c=cur;
+ for(const e of['pause','ended','stalled','error'])a.addEventListener(e,()=>{if(!c.done)log(e+(e==='error'?' '+(a.error?.message||a.error?.code):'')+` at ${a.currentTime.toFixed(1)}`)});
+ a.addEventListener('playing',()=>{if(!c.done)meta()});
+ RUN[k](c);a.play().catch(e=>{if(!c.done)log('play refused: '+e.name)});save()}
+const RUN={
+ loop(c){const a=c.a,url=[];let last=0,busy=false;
+  const get=async n=>{if(n<=N&&!url[n]){url[n]=`a/${n}.mp3`;try{url[n]=URL.createObjectURL(await(await fetch(url[n])).blob())}catch{if(!c.done)log(`song ${n} not preloaded`)}}};
+  const go=n=>{if(n>N)return finish();busy=true;last=0;a.pause();a.src=url[n]||`a/${n}.mp3`;a.loop=true;a.play().then(()=>{busy=false},e=>{busy=false;if(!c.done)log('play refused: '+e.name)});show(n);get(n+1)};
+  c.next=()=>go(c.n+1);
+  const wrapped=()=>{if(c.done||busy)return;const t=a.currentTime;if(last>1&&t<1)go(c.n+1);else last=t}; // the loop jumped back to the start
+  a.addEventListener('seeking',wrapped);a.addEventListener('timeupdate',wrapped);a.addEventListener('ended',()=>{if(!c.done&&!busy)go(c.n+1)});
+  a.loop=true;a.src='a/1.mp3';show(1);get(2)},
+ join(c){const a=c.a;if(!MS){log('not supported here');return}
+  const type=sup(AAC)?AAC:FLAC,ext=type===AAC?'aac':'flac',ms=new MS();a.disableRemotePlayback=true;let sb,added=0,busy=false,ends=[];
+  const add=async()=>{if(busy||c.done||added>=N||ms.readyState!=='open')return;busy=true;const n=added+1;
+   try{const b=await(await fetch(`a/${n}.${ext}.mp4`)).arrayBuffer();if(c.done)return;sb.timestampOffset=ends[n-2]||0;await new Promise((ok,no)=>{sb.addEventListener('updateend',ok,{once:true});sb.addEventListener('error',()=>no(Error('append')),{once:true});sb.appendBuffer(b)});
+    added=n;ends[n-1]=sb.buffered.end(sb.buffered.length-1);if(c.done)return;log(`song ${n} added`);if(n===N)ms.endOfStream()}catch(e){if(!c.done)log(`adding song ${n} failed: ${e.message}`)}busy=false};
+  ms.addEventListener('sourceopen',()=>{if(sb)return;sb=ms.addSourceBuffer(type);add()});
+  c.next=()=>{if(ends[c.n-1])a.currentTime=ends[c.n-1]+.05};
+  a.addEventListener('timeupdate',()=>{if(c.done)return;const i=ends.findIndex(e=>a.currentTime<e)+1;if(i>c.n)show(i);if(added<=c.n&&a.currentTime>(ends[c.n-2]||0)+3)add()});
+  a.addEventListener('ended',()=>{if(!c.done&&added===N)finish()});
+  a.src=URL.createObjectURL(ms);show(1)},
+ hls(c){const a=c.a;a.src='hls/all.m3u8';show(1);c.next=()=>{a.currentTime=c.n*20};
+  a.addEventListener('timeupdate',()=>{const i=Math.min(N,Math.floor(a.currentTime/20)+1);if(!c.done&&i>c.n)show(i)});a.addEventListener('ended',()=>{if(!c.done)finish()})}};
+$('tests').innerHTML=T.map(([k,n,d])=>`<section><h2>${n}</h2><p>${d}</p><div class="row"><button class="main" id="go-${k}" data-go="${k}">Start</button></div><p class="now" id="now-${k}" role="status"></p><p>What did you hear?</p><div class="row">${HEARD.map(h=>`<button data-k="${k}" data-h="${h}" aria-pressed="${R[k]?.heard===h}">${h}</button>`).join('')}</div></section>`).join('');
+document.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset;if(!d)return;
+ if(d.go){if(cur?.k===d.go){log('stopped by hand');stop()}else{start(d.go);press(d.go)}}
+ else if(d.k){(R[d.k]??={log:[]}).heard=d.h;save();press(d.k)}});
+const press=k=>document.querySelectorAll(`[data-k=${k}]`).forEach(b=>b.setAttribute('aria-pressed',R[k]?.heard===b.dataset.h));
+document.addEventListener('visibilitychange',()=>{if(cur)log(document.hidden?'phone locked or app hidden':'back on screen')});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').value)}catch{$('out').select();document.execCommand('copy')}$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy results',1500)};
+out()}</script></body></html>
