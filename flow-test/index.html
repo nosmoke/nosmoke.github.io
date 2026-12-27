@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Flow test"><meta name="theme-color" content="#1f3bd1">
+<title>Flow player test</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1020);--ink:light-dark(#10142e,#eef0ff);--soft:light-dark(#545a7c,#a9b0d6);--line:light-dark(#d9dcec,#2b3156)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:760px;margin:auto;padding:0 16px}
+header{background:#1f3bd1;color:#fff;padding:20px 0}
+h1{font-size:28px;line-height:1.1;margin:0}h2{font-size:21px;line-height:1.2;margin:36px 0 10px}p{margin:0 0 10px}
+#screen{width:100%;aspect-ratio:16/9;min-height:210px;background:#000;margin-top:16px;border-radius:12px;overflow:hidden}
+#screen iframe{width:100%;height:100%;display:block;border:0}
+#song{font-size:20px;font-weight:700;margin:14px 0 0}#state{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button,a.btn{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:12px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:disabled{opacity:.45;cursor:default}
+.good{background:#e4fb52;color:#10142e;border-color:#e4fb52}.bad{background:#ffc9d6;color:#10142e;border-color:#ffc9d6}
+.main,[aria-pressed=true]{background:#1f3bd1;color:#fff;border-color:#1f3bd1}
+:focus-visible{outline:3px solid #7f95ff;outline-offset:2px}
+ol,ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:10px;justify-content:space-between;align-items:center}
+li button{border:0;padding:4px 0;text-align:start;font-weight:400}li span{color:var(--soft);font-size:15px;text-align:end}li .no{color:light-dark(#b3123c,#ff9db5);font-weight:700}
+.q{border-top:1px solid var(--line);padding:12px 0}.q p{margin-bottom:8px}
+textarea{width:100%;min-height:190px;font:14px/1.45 ui-monospace,monospace;border:1px solid var(--line);border-radius:12px;padding:12px;background:none;color:inherit}
+footer{height:60px}
+</style></head><body>
+<header><div class="wrap"><h1>Can YouTube play our flow?</h1></div></header>
+<div class="wrap">
+<div id="screen"><div id="yt"></div></div>
+<p id="song" dir="auto"></p><p id="state" role="status">Loading the YouTube player…</p>
+<div class="row"><button class="main" id="play" disabled>Start</button><button class="bad" id="bad" disabled>Bad, skip it</button><button class="good" id="good" disabled>Good</button><button id="end" disabled>Jump near the end</button></div>
+<h2>Songs</h2><p>Tap Start, then use Bad to move through all of them. Use “Jump near the end” once, to see if the next song starts by itself.</p><ol id="list"></ol>
+<h2>Playing with the iPhone locked</h2><p>Open each link on the iPhone, start the music, then lock the phone. Without YouTube Premium it should stop, so for now what matters is whether the app opens with a list of songs.</p>
+<div class="row"><a class="btn" id="lMix" target="_blank" rel="noopener">These songs as a YouTube list</a><a class="btn" id="lMusic" target="_blank" rel="noopener">A playlist in YouTube Music</a></div>
+<h2>What did you see?</h2><div id="qs"></div>
+<h2>Your results</h2><p>Copy this and paste it into the project thread, once from each device.</p>
+<textarea id="out" readonly aria-label="Results"></textarea><div class="row" style="margin-top:8px"><button class="main" id="copy">Copy results</button><button id="reset">Clear results</button></div>
+</div><footer></footer>
+<script>{
+const $=i=>document.getElementById(i);
+const S=[['_g_tuOS-iZ4','Light My Fire, The Doors'],['JNwJFLkoX80','הנה אני בא, הדג נחש'],['EzCKrwOme2U','Butterflies and Hurricanes, Muse'],['BSYo09DwqqQ','יו יה, כוורת (live)'],['UrdaRrArd_c','Run Boy Run, Woodkid (album audio)'],['nMQw29nfzpg','תל אביב, עומר אדם'],['sJRPPUr1yic','Wake Up, Arcade Fire'],['FnMRB_G29Mc','מחכים למשיח, שלום חנוך'],['jKU74Uns9_0','Light My Fire, The Doors (album audio)']];
+const Q=[['ads','Did ads play in the player above?',['No','Yes']],['premium','Is this device signed in to YouTube Premium?',['No','Yes','Not sure']],['app','Did a link open the YouTube or YouTube Music app with a list of songs?',['No','YouTube app','YouTube Music app','Only the website']],['lock','Did music keep playing in that app with the phone locked?',['No','Yes','Not tried']]];
+const ERR={2:'bad video id',5:'player error',100:'removed or private',101:'refuses to play here',150:'refuses to play here',153:'player setup error'};
+const mode=navigator.standalone||matchMedia('(display-mode:standalone)').matches?'Home Screen app':'browser';
+const dev=/iPhone/.test(navigator.userAgent)?'iPhone':/Windows/.test(navigator.userAgent)?'Windows PC':'other device';
+const K='flowtest-'+mode;let R={songs:{},auto:'not tested',skip:'not tested',answers:{}};
+try{R=Object.assign(R,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
+let p,at=0,started=false,timer=0,refuse=0,how='',t0=0;
+const keep=()=>{try{localStorage.setItem(K,JSON.stringify(R))}catch(e){}draw()};
+const text=()=>['Flow player test: '+dev+', '+mode,...S.map(([id,n])=>'- '+n+': '+(R.songs[id]||'not tried')),'Bad skips at once: '+R.skip,'Next song starts by itself: '+R.auto,...Q.map(([k,q])=>q+' '+(R.answers[k]||'no answer'))].join('\n');
+function draw(){$('song').textContent=S[at][1];$('out').value=text();
+ $('list').replaceChildren(...S.map(([id,n],i)=>{const li=document.createElement('li'),b=document.createElement('button'),s=document.createElement('span');b.textContent=n;b.dir='auto';b.disabled=!p;b.onclick=()=>go(i,'');s.textContent=R.songs[id]||'';if(/^(refuse|removed|bad|player|did not)/.test(s.textContent))s.className='no';if(i===at)b.style.fontWeight=700;li.append(b,s);return li}));
+ $('qs').replaceChildren(...Q.map(([k,q,a])=>{const d=document.createElement('div');d.className='q';const t=document.createElement('p');t.textContent=q;const r=document.createElement('div');r.className='row';for(const x of a){const b=document.createElement('button');b.textContent=x;b.setAttribute('aria-pressed',R.answers[k]===x);b.onclick=()=>{R.answers[k]=x;keep()};r.append(b)}d.append(t,r);return d}))}
+function go(i,why){at=(i+S.length)%S.length;how=why;started=true;t0=Date.now();clearTimeout(timer);const id=S[at][0];
+ $('state').textContent='Loading…';p.loadVideoById(id);draw();
+ timer=setTimeout(()=>{if(!/^played/.test(R.songs[id]||'')||why){$('state').textContent='Not playing yet. If no ad is showing, tap the video to play it.';if(why==='skip')R.skip='not within 12 s (ad, or needed a tap)';if(why==='auto')R.auto='not within 12 s (ad, or needed a tap)';if(!R.songs[id])R.songs[id]='did not start within 12 s';keep()}},12000)}
+function onState(e){const id=S[at][0];
+ if(e.data===1&&started){clearTimeout(timer);refuse=0;$('state').textContent='Playing';$('play').textContent='Pause';
+  const len=Math.round(p.getDuration());if(len)R.songs[id]='played, '+Math.floor(len/60)+':'+String(len%60).padStart(2,'0')+' long';
+  const s=((Date.now()-t0)/1000).toFixed(1);if(how==='skip'&&Date.now()-t0<12000)R.skip='yes, '+s+' s';if(how==='auto'&&Date.now()-t0<12000)R.auto='yes, '+s+' s';how='';keep()}
+ else if(e.data===2){$('state').textContent='Paused';$('play').textContent='Play'}
+ else if(e.data===3)$('state').textContent='Loading…';
+ else if(e.data===0&&started)go(at+1,'auto')}
+function onError(e){clearTimeout(timer);R.songs[S[at][0]]=(ERR[e.data]||'player error')+' ('+e.data+')';keep();
+ if(++refuse<S.length){$('state').textContent='This one will not play here. Moving on…';setTimeout(()=>go(at+1,how),1200)}else $('state').textContent='None of the songs would play here.'}
+self.onYouTubeIframeAPIReady=()=>{const pl=new YT.Player('yt',{width:'100%',height:'100%',videoId:S[0][0],playerVars:{playsinline:1,rel:0,origin:location.origin},events:{onReady(){p=pl;for(const i of['play','bad','good','end'])$(i).disabled=false;$('state').textContent='Ready. Tap Start.';draw()},onStateChange:e=>{if(e.data===1&&!started){started=true;t0=Date.now()}if(p)onState(e)},onError:e=>{if(p&&started)onError(e)}}})};
+const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>$('state').textContent='The YouTube player could not load. Check the connection and any ad blocker.';document.head.append(s);
+$('play').onclick=()=>{if(!started){go(0,'');return}p.getPlayerState()===1?p.pauseVideo():p.playVideo()};
+$('bad').onclick=()=>go(at+1,'skip');$('good').onclick=()=>{$('state').textContent='Marked good. In the real app this steers what comes next.'};
+$('end').onclick=()=>{const d=p.getDuration();if(d)p.seekTo(d-8,true)};
+$('lMix').href='https://www.youtube.com/watch_videos?video_ids='+S.map(x=>x[0]).join(',');
+$('lMusic').href='https://music.youtube.com/watch?v=_g_tuOS-iZ4&list=RDCLAK5uy_k8XHur6m_KY0-QdVruQmxavFeS6dKc35A';
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').value);$('copy').textContent='Copied'}catch(e){$('out').select();$('copy').textContent='Select all and copy'}};
+$('reset').onclick=()=>{R={songs:{},auto:'not tested',skip:'not tested',answers:{}};keep()};
+draw()}</script></body></html>
